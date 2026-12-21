@@ -1,0 +1,8 @@
+{
+  "name": "Remix Advika Boys PG – Management Dashboard",
+  "description": "Complete property, tenant, rent, expense, and operations management dashboard for Advika Boys PG with Cloud Firestore persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

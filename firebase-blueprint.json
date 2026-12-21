@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "OwnerWorkspace": {
+      "title": "OwnerWorkspace",
+      "description": "Root business profile and configuration for an Advika Boys PG owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "onboardingComplete": { "type": "boolean" },
+        "isDemoData": { "type": "boolean" },
+        "rentDueDay": { "type": "number" },
+        "sharingDefaults": { "type": "object" },
+        "facilities": { "type": "array" },
+        "customFacilities": { "type": "array" },
+        "customExpenseCategories": { "type": "array" },
+        "notificationPrefs": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "pgName", "onboardingComplete", "rentDueDay", "createdAt", "updatedAt"]
+    },
+    "Building": {
+      "title": "Building",
+      "description": "A PG building belonging to an owner workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 250 },
+        "floorCount": { "type": "number" },
+        "ownershipType": { "type": "string", "enum": ["Owned", "Rented", "Leased"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "floorCount", "ownershipType", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A room inside a PG building.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "floorNumber": { "type": "number" },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "roomType": { "type": "string", "maxLength": 60 },
+        "sharingType": { "type": "string", "enum": ["Single", "Double", "Triple", "Four", "Custom"] },
+        "bedCount": { "type": "number" },
+        "monthlyRentPerBed": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "maintenance"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "buildingId", "floorNumber", "roomNumber", "sharingType", "bedCount", "monthlyRentPerBed", "status", "createdAt", "updatedAt"]
+    },
+    "Bed": {
+      "title": "Bed",
+      "description": "An individual bed inside a room.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "bedLabel": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["vacant", "occupied", "reserved", "maintenance"] },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "buildingId", "roomId", "bedLabel", "status", "createdAt", "updatedAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Tenant profile, stay assignment, and deposit tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "emergencyContact": { "type": "string", "maxLength": 60 },
+        "permanentAddress": { "type": "string", "maxLength": 300 },
+        "govIdRef": { "type": "string", "maxLength": 80 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "floorNumber": { "type": "number" },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomNumber": { "type": "string", "maxLength": 40 },
+        "bedId": { "type": "string", "maxLength": 128 },
+        "bedLabel": { "type": "string", "maxLength": 20 },
+        "checkInDate": { "type": "string", "maxLength": 20 },
+        "expectedCheckoutDate": { "type": "string", "maxLength": 20 },
+        "actualCheckoutDate": { "type": "string", "maxLength": 20 },
+        "agreementEndDate": { "type": "string", "maxLength": 20 },
+        "monthlyRent": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "foodCharges": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "depositReceived": { "type": "boolean" },
+        "depositRefundStatus": { "type": "string", "enum": ["Held", "Pending Refund", "Refunded", "Forfeited"] },
+        "status": { "type": "string", "enum": ["Active", "Notice Period", "Checked Out"] },
+        "dueDay": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "mobile", "buildingId", "roomId", "bedId", "checkInDate", "monthlyRent", "securityDeposit", "status", "createdAt", "updatedAt"]
+    },
+    "RentInvoice": {
+      "title": "RentInvoice",
+      "description": "Monthly rent due generated for an active tenant.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "tenantName": { "type": "string", "maxLength": 120 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "roomNumber": { "type": "string", "maxLength": 40 },
+        "bedLabel": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "rentAmount": { "type": "number" },
+        "foodCharges": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "totalDue": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Partial", "Paid", "Overdue"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tenantId", "monthKey", "dueDate", "totalDue", "amountPaid", "status", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Recorded rent or advance payment receipt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "tenantName": { "type": "string", "maxLength": 120 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "mode": { "type": "string", "enum": ["Cash", "UPI", "Bank transfer", "Other"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "isAdvance": { "type": "boolean" },
+        "receiptNumber": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tenantId", "monthKey", "amount", "paymentDate", "mode", "receiptNumber", "createdAt"]
+    },
+    "OtherIncome": {
+      "title": "OtherIncome",
+      "description": "Non-rent operating income record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["Cash", "UPI", "Bank transfer", "Other"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "amount", "date", "monthKey", "mode", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business operating expense.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "expenseType": { "type": "string", "enum": ["Fixed", "Variable"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank transfer", "Other"] },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "linkedMaintenanceId": { "type": "string", "maxLength": 128 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "expenseType", "amount", "date", "monthKey", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "Staff": {
+      "title": "Staff",
+      "description": "PG staff member record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "monthlySalary": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "designation", "monthlySalary", "status", "createdAt", "updatedAt"]
+    },
+    "SalaryPayment": {
+      "title": "SalaryPayment",
+      "description": "Monthly salary payment record for staff.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "mode": { "type": "string", "enum": ["Cash", "UPI", "Bank transfer", "Other"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "staffId", "monthKey", "amount", "paymentDate", "mode", "createdAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Property maintenance request or complaint.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 800 },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "floorNumber": { "type": "number" },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomNumber": { "type": "string", "maxLength": 40 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "dateReported": { "type": "string", "maxLength": 20 },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "estimatedCost": { "type": "number" },
+        "actualCost": { "type": "number" },
+        "linkedExpenseId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "buildingId", "priority", "status", "dateReported", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "PG asset or inventory tracking item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "buildingId": { "type": "string", "maxLength": 128 },
+        "floorRoom": { "type": "string", "maxLength": 80 },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "purchasePrice": { "type": "number" },
+        "condition": { "type": "string", "enum": ["New", "Good", "Needs Repair", "Damaged", "Retired"] },
+        "warrantyExpiry": { "type": "string", "maxLength": 20 },
+        "maintenanceHistory": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "quantity", "buildingId", "condition", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Private metadata record for tenant, property, expense, or staff documents.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "linkedType": { "type": "string", "enum": ["Tenant", "Building", "Expense", "Staff", "General"] },
+        "linkedId": { "type": "string", "maxLength": 128 },
+        "linkedLabel": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileSizeBytes": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "uploadedDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "linkedType", "uploadedDate", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/owners/{ownerId}": { "schema": { "$ref": "OwnerWorkspace" }, "description": "Owner business profile & settings." },
+    "/owners/{ownerId}/buildings/{buildingId}": { "schema": { "$ref": "Building" }, "description": "Buildings managed by the owner." },
+    "/owners/{ownerId}/rooms/{roomId}": { "schema": { "$ref": "Room" }, "description": "Rooms configured in each building." },
+    "/owners/{ownerId}/beds/{bedId}": { "schema": { "$ref": "Bed" }, "description": "Individual beds inside rooms." },
+    "/owners/{ownerId}/tenants/{tenantId}": { "schema": { "$ref": "Tenant" }, "description": "Tenant profiles and stays." },
+    "/owners/{ownerId}/rentInvoices/{invoiceId}": { "schema": { "$ref": "RentInvoice" }, "description": "Monthly rent dues." },
+    "/owners/{ownerId}/payments/{paymentId}": { "schema": { "$ref": "Payment" }, "description": "Rent payment receipts." },
+    "/owners/{ownerId}/otherIncome/{incomeId}": { "schema": { "$ref": "OtherIncome" }, "description": "Non-rent operating income." },
+    "/owners/{ownerId}/expenses/{expenseId}": { "schema": { "$ref": "Expense" }, "description": "Operating expenses." },
+    "/owners/{ownerId}/staff/{staffId}": { "schema": { "$ref": "Staff" }, "description": "Staff records." },
+    "/owners/{ownerId}/salaryPayments/{salaryId}": { "schema": { "$ref": "SalaryPayment" }, "description": "Staff salary payments." },
+    "/owners/{ownerId}/maintenance/{ticketId}": { "schema": { "$ref": "MaintenanceRequest" }, "description": "Maintenance tickets." },
+    "/owners/{ownerId}/inventory/{itemId}": { "schema": { "$ref": "InventoryItem" }, "description": "Inventory and assets." },
+    "/owners/{ownerId}/documents/{docId}": { "schema": { "$ref": "DocumentRecord" }, "description": "Private document metadata." }
+  }
+}

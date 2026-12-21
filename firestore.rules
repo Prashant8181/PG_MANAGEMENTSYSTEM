@@ -1,0 +1,622 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isWorkspaceOwner(ownerId) {
+      return isVerified() && request.auth.uid == ownerId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function optStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function optNum(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function optBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function validStrList(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidPaymentMode(val) {
+      return val in ['Cash', 'UPI', 'Bank transfer', 'Other'];
+    }
+
+    // Entity validators
+    function isValidWorkspace(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'pgName', 'onboardingComplete', 'rentDueDay', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'pgName', 'ownerName', 'phone', 'email', 'address', 'city',
+          'startDate', 'onboardingComplete', 'isDemoData', 'rentDueDay',
+          'sharingDefaults', 'facilities', 'customFacilities',
+          'customExpenseCategories', 'notificationPrefs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.pgName is string && data.pgName.size() >= 1 && data.pgName.size() <= 120 &&
+        optStr(data, 'ownerName', 120) &&
+        optStr(data, 'phone', 24) &&
+        optStr(data, 'email', 160) &&
+        optStr(data, 'address', 300) &&
+        optStr(data, 'city', 80) &&
+        optStr(data, 'startDate', 20) &&
+        data.onboardingComplete is bool &&
+        optBool(data, 'isDemoData') &&
+        data.rentDueDay is number && data.rentDueDay >= 1 && data.rentDueDay <= 28 &&
+        (!( 'sharingDefaults' in data) || data.sharingDefaults is map) &&
+        validStrList(data, 'facilities', 30) &&
+        validStrList(data, 'customFacilities', 30) &&
+        validStrList(data, 'customExpenseCategories', 30) &&
+        (!('notificationPrefs' in data) || data.notificationPrefs is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBuilding(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'name', 'floorCount', 'ownershipType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'address', 'floorCount', 'ownershipType', 'notes', 'createdAt', 'updatedAt']) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        optStr(data, 'address', 250) &&
+        data.floorCount is number && data.floorCount >= 1 && data.floorCount <= 50 &&
+        data.ownershipType in ['Owned', 'Rented', 'Leased'] &&
+        optStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'buildingId', 'floorNumber', 'roomNumber', 'sharingType', 'bedCount', 'monthlyRentPerBed', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'buildingId', 'floorNumber', 'roomNumber', 'roomType',
+          'sharingType', 'bedCount', 'monthlyRentPerBed', 'status', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.buildingId) &&
+        data.floorNumber is number && data.floorNumber >= 0 && data.floorNumber <= 50 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 40 &&
+        optStr(data, 'roomType', 60) &&
+        data.sharingType in ['Single', 'Double', 'Triple', 'Four', 'Custom'] &&
+        data.bedCount is number && data.bedCount >= 1 && data.bedCount <= 20 &&
+        data.monthlyRentPerBed is number && data.monthlyRentPerBed >= 0 && data.monthlyRentPerBed <= 1000000 &&
+        data.status in ['active', 'maintenance'] &&
+        optStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBed(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'buildingId', 'roomId', 'bedLabel', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'buildingId', 'roomId', 'bedLabel', 'status', 'tenantId', 'notes', 'createdAt', 'updatedAt']) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.buildingId) &&
+        isValidId(data.roomId) &&
+        data.bedLabel is string && data.bedLabel.size() >= 1 && data.bedLabel.size() <= 20 &&
+        data.status in ['vacant', 'occupied', 'reserved', 'maintenance'] &&
+        optStr(data, 'tenantId', 128) &&
+        optStr(data, 'notes', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'mobile', 'buildingId', 'roomId', 'bedId', 'checkInDate', 'monthlyRent', 'securityDeposit', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'fullName', 'mobile', 'emergencyContact', 'permanentAddress', 'govIdRef',
+          'buildingId', 'floorNumber', 'roomId', 'roomNumber', 'bedId', 'bedLabel',
+          'checkInDate', 'expectedCheckoutDate', 'actualCheckoutDate', 'agreementEndDate',
+          'monthlyRent', 'securityDeposit', 'foodCharges', 'additionalCharges',
+          'depositReceived', 'depositRefundStatus', 'status', 'dueDay', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.mobile is string && data.mobile.size() >= 1 && data.mobile.size() <= 24 &&
+        optStr(data, 'emergencyContact', 60) &&
+        optStr(data, 'permanentAddress', 300) &&
+        optStr(data, 'govIdRef', 80) &&
+        isValidId(data.buildingId) &&
+        optNum(data, 'floorNumber', 0, 50) &&
+        isValidId(data.roomId) &&
+        optStr(data, 'roomNumber', 40) &&
+        isValidId(data.bedId) &&
+        optStr(data, 'bedLabel', 20) &&
+        data.checkInDate is string && data.checkInDate.size() <= 20 &&
+        optStr(data, 'expectedCheckoutDate', 20) &&
+        optStr(data, 'actualCheckoutDate', 20) &&
+        optStr(data, 'agreementEndDate', 20) &&
+        data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 1000000 &&
+        data.securityDeposit is number && data.securityDeposit >= 0 && data.securityDeposit <= 5000000 &&
+        optNum(data, 'foodCharges', 0, 200000) &&
+        optNum(data, 'additionalCharges', 0, 200000) &&
+        optBool(data, 'depositReceived') &&
+        (!('depositRefundStatus' in data) || data.depositRefundStatus in ['Held', 'Pending Refund', 'Refunded', 'Forfeited']) &&
+        data.status in ['Active', 'Notice Period', 'Checked Out'] &&
+        optNum(data, 'dueDay', 1, 28) &&
+        optStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRentInvoice(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'tenantId', 'monthKey', 'dueDate', 'totalDue', 'amountPaid', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'tenantId', 'tenantName', 'buildingId', 'roomNumber', 'bedLabel',
+          'monthKey', 'dueDate', 'rentAmount', 'foodCharges', 'additionalCharges',
+          'totalDue', 'amountPaid', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.tenantId) &&
+        optStr(data, 'tenantName', 120) &&
+        optStr(data, 'buildingId', 128) &&
+        optStr(data, 'roomNumber', 40) &&
+        optStr(data, 'bedLabel', 20) &&
+        isValidMonthKey(data.monthKey) &&
+        data.dueDate is string && data.dueDate.size() <= 20 &&
+        optNum(data, 'rentAmount', 0, 1000000) &&
+        optNum(data, 'foodCharges', 0, 200000) &&
+        optNum(data, 'additionalCharges', 0, 200000) &&
+        data.totalDue is number && data.totalDue >= 0 && data.totalDue <= 2000000 &&
+        data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= 2000000 &&
+        data.status in ['Pending', 'Partial', 'Paid', 'Overdue'] &&
+        optStr(data, 'notes', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'tenantId', 'monthKey', 'amount', 'paymentDate', 'mode', 'receiptNumber', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'invoiceId', 'tenantId', 'tenantName', 'buildingId',
+          'monthKey', 'amount', 'paymentDate', 'mode', 'reference',
+          'isAdvance', 'receiptNumber', 'notes', 'createdAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        optStr(data, 'invoiceId', 128) &&
+        isValidId(data.tenantId) &&
+        optStr(data, 'tenantName', 120) &&
+        optStr(data, 'buildingId', 128) &&
+        isValidMonthKey(data.monthKey) &&
+        data.amount is number && data.amount > 0 && data.amount <= 2000000 &&
+        data.paymentDate is string && data.paymentDate.size() <= 20 &&
+        isValidPaymentMode(data.mode) &&
+        optStr(data, 'reference', 120) &&
+        optBool(data, 'isAdvance') &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
+        optStr(data, 'notes', 300) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOtherIncome(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'title', 'amount', 'date', 'monthKey', 'mode', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'title', 'amount', 'date', 'monthKey', 'buildingId', 'mode', 'notes', 'createdAt']) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.amount is number && data.amount > 0 && data.amount <= 5000000 &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidMonthKey(data.monthKey) &&
+        optStr(data, 'buildingId', 128) &&
+        isValidPaymentMode(data.mode) &&
+        optStr(data, 'notes', 300) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'expenseType', 'amount', 'date', 'monthKey', 'paymentMethod', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'expenseType', 'amount', 'date',
+          'monthKey', 'buildingId', 'paymentMethod', 'vendor',
+          'linkedMaintenanceId', 'attachmentName', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.expenseType in ['Fixed', 'Variable'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidMonthKey(data.monthKey) &&
+        optStr(data, 'buildingId', 128) &&
+        isValidPaymentMode(data.paymentMethod) &&
+        optStr(data, 'vendor', 120) &&
+        optStr(data, 'linkedMaintenanceId', 128) &&
+        optStr(data, 'attachmentName', 160) &&
+        optStr(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'name', 'designation', 'monthlySalary', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'designation', 'buildingId',
+          'joiningDate', 'monthlySalary', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        optStr(data, 'phone', 24) &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 80 &&
+        optStr(data, 'buildingId', 128) &&
+        optStr(data, 'joiningDate', 20) &&
+        data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary <= 1000000 &&
+        data.status in ['Active', 'Inactive'] &&
+        optStr(data, 'notes', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSalaryPayment(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'staffId', 'monthKey', 'amount', 'paymentDate', 'mode', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'staffId', 'staffName', 'buildingId', 'monthKey',
+          'amount', 'paymentDate', 'mode', 'notes', 'createdAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.staffId) &&
+        optStr(data, 'staffName', 120) &&
+        optStr(data, 'buildingId', 128) &&
+        isValidMonthKey(data.monthKey) &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        data.paymentDate is string && data.paymentDate.size() <= 20 &&
+        isValidPaymentMode(data.mode) &&
+        optStr(data, 'notes', 300) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMaintenance(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'title', 'buildingId', 'priority', 'status', 'dateReported', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'buildingId', 'floorNumber',
+          'roomId', 'roomNumber', 'priority', 'status', 'dateReported',
+          'assignedTo', 'estimatedCost', 'actualCost', 'linkedExpenseId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        optStr(data, 'description', 800) &&
+        isValidId(data.buildingId) &&
+        optNum(data, 'floorNumber', 0, 50) &&
+        optStr(data, 'roomId', 128) &&
+        optStr(data, 'roomNumber', 40) &&
+        data.priority in ['Low', 'Medium', 'High', 'Urgent'] &&
+        data.status in ['Open', 'In Progress', 'Resolved'] &&
+        data.dateReported is string && data.dateReported.size() <= 20 &&
+        optStr(data, 'assignedTo', 120) &&
+        optNum(data, 'estimatedCost', 0, 5000000) &&
+        optNum(data, 'actualCost', 0, 5000000) &&
+        optStr(data, 'linkedExpenseId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInventory(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'name', 'quantity', 'buildingId', 'condition', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'quantity', 'buildingId', 'floorRoom',
+          'purchaseDate', 'purchasePrice', 'condition', 'warrantyExpiry',
+          'maintenanceHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        optStr(data, 'category', 80) &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 10000 &&
+        isValidId(data.buildingId) &&
+        optStr(data, 'floorRoom', 80) &&
+        optStr(data, 'purchaseDate', 20) &&
+        optNum(data, 'purchasePrice', 0, 10000000) &&
+        data.condition in ['New', 'Good', 'Needs Repair', 'Damaged', 'Retired'] &&
+        optStr(data, 'warrantyExpiry', 20) &&
+        optStr(data, 'maintenanceHistory', 600) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'linkedType', 'uploadedDate', 'createdAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'linkedType', 'linkedId', 'linkedLabel',
+          'fileName', 'fileSizeBytes', 'mimeType', 'uploadedDate', 'notes', 'createdAt'
+        ]) &&
+        data.ownerId == ownerId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.linkedType in ['Tenant', 'Building', 'Expense', 'Staff', 'General'] &&
+        optStr(data, 'linkedId', 128) &&
+        optStr(data, 'linkedLabel', 120) &&
+        optStr(data, 'fileName', 160) &&
+        optNum(data, 'fileSizeBytes', 0, 50000000) &&
+        optStr(data, 'mimeType', 100) &&
+        data.uploadedDate is string && data.uploadedDate.size() <= 20 &&
+        optStr(data, 'notes', 400) &&
+        data.createdAt is timestamp;
+    }
+
+    // Owner Workspace root document
+    match /owners/{ownerId} {
+      allow get: if isWorkspaceOwner(ownerId) && isValidId(ownerId);
+      allow create: if isWorkspaceOwner(ownerId) && isValidId(ownerId) &&
+        isValidWorkspace(incoming(), ownerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isWorkspaceOwner(ownerId) && isValidId(ownerId) &&
+        isValidWorkspace(incoming(), ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'pgName', 'ownerName', 'phone', 'email', 'address', 'city',
+          'startDate', 'onboardingComplete', 'isDemoData', 'rentDueDay',
+          'sharingDefaults', 'facilities', 'customFacilities',
+          'customExpenseCategories', 'notificationPrefs', 'updatedAt'
+        ]);
+      allow delete: if isWorkspaceOwner(ownerId) && isValidId(ownerId);
+
+      // Buildings
+      match /buildings/{buildingId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(buildingId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(buildingId) &&
+          isValidBuilding(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(buildingId) &&
+          isValidBuilding(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'floorCount', 'ownershipType', 'notes', 'updatedAt']);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(buildingId);
+      }
+
+      // Rooms
+      match /rooms/{roomId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(roomId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(roomId) &&
+          isValidRoom(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(roomId) &&
+          isValidRoom(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'buildingId', 'floorNumber', 'roomNumber', 'roomType', 'sharingType',
+            'bedCount', 'monthlyRentPerBed', 'status', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(roomId);
+      }
+
+      // Beds
+      match /beds/{bedId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(bedId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(bedId) &&
+          isValidBed(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(bedId) &&
+          isValidBed(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['bedLabel', 'status', 'tenantId', 'notes', 'updatedAt']);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(bedId);
+      }
+
+      // Tenants (contains PII, strictly owner-isolated)
+      match /tenants/{tenantId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(tenantId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(tenantId) &&
+          isValidTenant(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(tenantId) &&
+          isValidTenant(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'mobile', 'emergencyContact', 'permanentAddress', 'govIdRef',
+            'buildingId', 'floorNumber', 'roomId', 'roomNumber', 'bedId', 'bedLabel',
+            'checkInDate', 'expectedCheckoutDate', 'actualCheckoutDate', 'agreementEndDate',
+            'monthlyRent', 'securityDeposit', 'foodCharges', 'additionalCharges',
+            'depositReceived', 'depositRefundStatus', 'status', 'dueDay', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(tenantId);
+      }
+
+      // Rent Invoices
+      match /rentInvoices/{invoiceId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(invoiceId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(invoiceId) &&
+          isValidRentInvoice(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(invoiceId) &&
+          isValidRentInvoice(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'tenantName', 'buildingId', 'roomNumber', 'bedLabel', 'dueDate',
+            'rentAmount', 'foodCharges', 'additionalCharges', 'totalDue',
+            'amountPaid', 'status', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(invoiceId);
+      }
+
+      // Payments (append-only receipts, owner may delete only to void error)
+      match /payments/{paymentId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(paymentId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(paymentId) &&
+          isValidPayment(incoming(), ownerId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(paymentId);
+      }
+
+      // Other Income
+      match /otherIncome/{incomeId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(incomeId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(incomeId) &&
+          isValidOtherIncome(incoming(), ownerId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(incomeId);
+      }
+
+      // Expenses
+      match /expenses/{expenseId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(expenseId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(expenseId) &&
+          isValidExpense(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(expenseId) &&
+          isValidExpense(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'expenseType', 'amount', 'date', 'monthKey',
+            'buildingId', 'paymentMethod', 'vendor', 'linkedMaintenanceId',
+            'attachmentName', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(expenseId);
+      }
+
+      // Staff
+      match /staff/{staffId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(staffId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(staffId) &&
+          isValidStaff(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(staffId) &&
+          isValidStaff(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'designation', 'buildingId', 'joiningDate',
+            'monthlySalary', 'status', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(staffId);
+      }
+
+      // Salary Payments
+      match /salaryPayments/{salaryId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(salaryId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(salaryId) &&
+          isValidSalaryPayment(incoming(), ownerId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(salaryId);
+      }
+
+      // Maintenance Requests
+      match /maintenance/{ticketId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(ticketId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(ticketId) &&
+          isValidMaintenance(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(ticketId) &&
+          isValidMaintenance(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'buildingId', 'floorNumber', 'roomId', 'roomNumber',
+            'priority', 'status', 'dateReported', 'assignedTo', 'estimatedCost',
+            'actualCost', 'linkedExpenseId', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(ticketId);
+      }
+
+      // Inventory
+      match /inventory/{itemId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(itemId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(itemId) &&
+          isValidInventory(incoming(), ownerId) &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isWorkspaceOwner(ownerId) && isValidId(itemId) &&
+          isValidInventory(incoming(), ownerId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'quantity', 'buildingId', 'floorRoom',
+            'purchaseDate', 'purchasePrice', 'condition', 'warrantyExpiry',
+            'maintenanceHistory', 'updatedAt'
+          ]);
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(itemId);
+      }
+
+      // Documents (private metadata only)
+      match /documents/{docId} {
+        allow get: if isWorkspaceOwner(ownerId) && isValidId(docId);
+        allow list: if isWorkspaceOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isWorkspaceOwner(ownerId) && isValidId(docId) &&
+          isValidDocument(incoming(), ownerId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isWorkspaceOwner(ownerId) && isValidId(docId);
+      }
+    }
+  }
+}
